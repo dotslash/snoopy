@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ui/
+*.tsbuildinfo
+
+# Log databases (local)
+*.db
+.tracer_logs.*
+
+# Environment / local config
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Debug / logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
