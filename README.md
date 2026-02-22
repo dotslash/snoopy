@@ -1,4 +1,4 @@
-# Chrome Tracer
+# Snoopy
 
 Attach to a running Chrome instance over the Chrome DevTools Protocol (CDP) and log HTTP request/response details for the first tab that has a title. Useful for debugging API calls, inspecting headers and cookies, and measuring latency.
 
@@ -10,7 +10,7 @@ Attach to a running Chrome instance over the Chrome DevTools Protocol (CDP) and 
 
 ## 1. Start Chrome with remote debugging
 
-Chrome must be launched with a remote debugging port so the tracer can attach.
+Chrome must be launched with a remote debugging port so Snoopy can attach.
 
 **macOS / Linux:**
 
@@ -19,7 +19,7 @@ Chrome must be launched with a remote debugging port so the tracer can attach.
 /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222
 
 # Or with a separate profile to avoid locking your main Chrome
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=/tmp/chrome-tracer-profile
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=/tmp/snoopy-profile
 ```
 
 **Windows:**
@@ -28,12 +28,12 @@ Chrome must be launched with a remote debugging port so the tracer can attach.
 "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
 ```
 
-Leave this Chrome window open and use it as usual (open tabs, navigate, trigger XHR/fetch). The tracer will attach to the first tab that has a title.
+Leave this Chrome window open and use it as usual (open tabs, navigate, trigger XHR/fetch). Snoopy will attach to the first tab that has a title.
 
-## 2. Install and run the tracer
+## 2. Install and run Snoopy
 
 ```bash
-cd chrome-tracer
+cd snoopy
 npm install
 npm start
 ```
@@ -78,15 +78,15 @@ The log UI is a React app (TSX) in `ui/`, built with Vite into a static bundle t
 # Build the UI (required before using --server)
 npm run build:ui
 
-# Optional: run the UI dev server (hot reload; connect to tracer /events manually for data)
+# Optional: run the UI dev server (hot reload; connect to Snoopy /events manually for data)
 npm run dev:ui
 ```
 
-After `npm run build:ui`, the output is in `dist-ui/`. When you start the tracer with `--server`, it serves these files and the `/events` SSE endpoint.
+After `npm run build:ui`, the output is in `dist-ui/`. When you start Snoopy with `--server`, it serves these files and the `/events` SSE endpoint.
 
 ## What gets logged
 
-For each response (or only slow ones when using `--min-ms`), the tracer prints:
+For each response (or only slow ones when using `--min-ms`), Snoopy prints:
 
 - **Summary:** method, URL (protocol + host), status (color: green 2xx, yellow 3xx, red 4xx/5xx)
 - **Request:** URL params, headers (cookie on a separate line), optional body length
@@ -103,7 +103,7 @@ Section titles are **bold**; keys in key/value pairs are **green**. Output uses 
   Open at least one window (and ideally a tab) in the Chrome instance you launched with remote debugging.
 
 - **“No page with a title found”**  
-  The tracer picks the first tab whose title is non-empty. Use a tab that has already loaded a page (e.g. not “New Tab” or a blank title).
+  Snoopy picks the first tab whose title is non-empty. Use a tab that has already loaded a page (e.g. not “New Tab” or a blank title).
 
 - **Response body “unavailable”**  
-  Some responses (redirects, 204, or certain resource types) don’t expose a body over CDP; the tracer logs `unavailable` instead of throwing.
+  Some responses (redirects, 204, or certain resource types) don’t expose a body over CDP; Snoopy logs `unavailable` instead of throwing.

@@ -8,7 +8,7 @@ dist-ui/
 
 # Log databases (local)
 *.db
-.tracer_logs.*
+.snoopy_logs.*
 
 # Environment / local config
 .env

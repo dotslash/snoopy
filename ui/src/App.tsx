@@ -99,7 +99,7 @@ export default function App() {
 
   return (
     <>
-      <h1>Chrome Tracer – Request log</h1>
+      <h1>Snoopy – Request log</h1>
       <div className="toolbar">
         <label>
           URL{' '}

@@ -21,7 +21,7 @@ function getExistingDbFiles(): Array<{ path: string; mtime: number }> {
   const dir = os.homedir();
   if (!existsSync(dir)) return [];
   const files = readdirSync(dir)
-    .filter((f) => f.startsWith('.tracer_logs.') && f.endsWith('.db'))
+    .filter((f) => f.startsWith('.snoopy_logs.') && f.endsWith('.db'))
     .map((f) => {
       const full = path.join(dir, f);
       return { path: full, mtime: statSync(full).mtimeMs };
@@ -35,11 +35,11 @@ async function promptDbPath(): Promise<string> {
   console.log('\n--- Log database ---');
   const choice = await prompt('(n)ew session or (e)xisting file? [n/e] ');
   if (choice.toLowerCase() !== 'e' && choice.toLowerCase() !== 'existing') {
-    return path.join(os.homedir(), `.tracer_logs.${Date.now()}.db`);
+    return path.join(os.homedir(), `.snoopy_logs.${Date.now()}.db`);
   }
   if (existing.length === 0) {
-    const custom = await prompt('No existing .tracer_logs.*.db in home. Enter full path to .db file: ');
-    return custom || path.join(os.homedir(), `.tracer_logs.${Date.now()}.db`);
+    const custom = await prompt('No existing .snoopy_logs.*.db in home. Enter full path to .db file: ');
+    return custom || path.join(os.homedir(), `.snoopy_logs.${Date.now()}.db`);
   }
   console.log('\nExisting sessions (newest first):');
   existing.forEach((f, i) => {
@@ -54,9 +54,9 @@ async function promptDbPath(): Promise<string> {
   }
   if (Number.isFinite(idx) && idx === existing.length + 1) {
     const custom = await prompt('Path to .db file: ');
-    return custom || path.join(os.homedir(), `.tracer_logs.${Date.now()}.db`);
+    return custom || path.join(os.homedir(), `.snoopy_logs.${Date.now()}.db`);
   }
-  return path.join(os.homedir(), `.tracer_logs.${Date.now()}.db`);
+  return path.join(os.homedir(), `.snoopy_logs.${Date.now()}.db`);
 }
 
 type TabInfo = { index: number; title: string; page: Page };
@@ -125,7 +125,7 @@ function createLogServer(port: number, dbPath?: string): {
   pushEntry: (entry: Omit<LogEntry, 'id'>) => void;
   close: () => void;
 } {
-  const resolvedPath = dbPath ?? path.join(os.homedir(), `.tracer_logs.${Date.now()}.db`);
+  const resolvedPath = dbPath ?? path.join(os.homedir(), `.snoopy_logs.${Date.now()}.db`);
   const db = new Database(resolvedPath);
   db.exec(`
     CREATE TABLE IF NOT EXISTS logs (
