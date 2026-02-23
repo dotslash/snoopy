@@ -119,6 +119,8 @@ type LogEntry = {
   ms: number;
   ts: number; // timestamp ms
   lines: string[];
+  reqBodySize: number; // request body bytes, 0 if none
+  respBodySize: number; // response body bytes, -1 if unavailable
 };
 
 function createLogServer(port: number, dbPath?: string): {
@@ -135,13 +137,28 @@ function createLogServer(port: number, dbPath?: string): {
       status INTEGER NOT NULL,
       ms REAL NOT NULL,
       ts INTEGER NOT NULL,
-      lines TEXT NOT NULL
+      lines TEXT NOT NULL,
+      req_body_size INTEGER NOT NULL DEFAULT 0,
+      resp_body_size INTEGER NOT NULL DEFAULT -1
     )
   `);
+  // Migrate old tables that don't have size columns
+  try {
+    const info = db.prepare('PRAGMA table_info(logs)').all() as Array<{ name: string }>;
+    const hasReqSize = info.some((c) => c.name === 'req_body_size');
+    if (!hasReqSize) {
+      db.exec('ALTER TABLE logs ADD COLUMN req_body_size INTEGER NOT NULL DEFAULT 0');
+      db.exec('ALTER TABLE logs ADD COLUMN resp_body_size INTEGER NOT NULL DEFAULT -1');
+    }
+  } catch {
+    // already migrated or fresh table
+  }
   const insertStmt = db.prepare(
-    'INSERT INTO logs (method, url, status, ms, ts, lines) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO logs (method, url, status, ms, ts, lines, req_body_size, resp_body_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   );
-  const selectAllStmt = db.prepare('SELECT id, method, url, status, ms, ts, lines FROM logs ORDER BY id');
+  const selectAllStmt = db.prepare(
+    'SELECT id, method, url, status, ms, ts, lines, req_body_size AS reqBodySize, resp_body_size AS respBodySize FROM logs ORDER BY id'
+  );
 
   const sseClients: { res: import('node:http').ServerResponse }[] = [];
 
@@ -164,7 +181,17 @@ function createLogServer(port: number, dbPath?: string): {
         Connection: 'keep-alive',
       });
       // Send all existing logs to this new client first
-      const rows = selectAllStmt.all() as Array<{ id: number; method: string; url: string; status: number; ms: number; ts: number; lines: string }>;
+      const rows = selectAllStmt.all() as Array<{
+        id: number;
+        method: string;
+        url: string;
+        status: number;
+        ms: number;
+        ts: number;
+        lines: string;
+        reqBodySize: number;
+        respBodySize: number;
+      }>;
       for (const row of rows) {
         const payload = JSON.stringify({
           id: row.id,
@@ -174,6 +201,8 @@ function createLogServer(port: number, dbPath?: string): {
           ms: row.ms,
           ts: row.ts,
           lines: JSON.parse(row.lines) as string[],
+          reqBodySize: row.reqBodySize ?? 0,
+          respBodySize: row.respBodySize ?? -1,
         });
         sendEvent(res, payload);
       }
@@ -210,7 +239,9 @@ function createLogServer(port: number, dbPath?: string): {
       entry.status,
       entry.ms,
       entry.ts,
-      JSON.stringify(linesClean)
+      JSON.stringify(linesClean),
+      entry.reqBodySize,
+      entry.respBodySize
     );
     const id = Number(result.lastInsertRowid);
     const payload = JSON.stringify({
@@ -221,6 +252,8 @@ function createLogServer(port: number, dbPath?: string): {
       ms: entry.ms,
       ts: entry.ts,
       lines: linesClean,
+      reqBodySize: entry.reqBodySize,
+      respBodySize: entry.respBodySize,
     });
     for (const { res } of sseClients) {
       sendEvent(res, payload);
@@ -324,6 +357,8 @@ async function buildResponseLog(response: Response): Promise<{
   method: string;
   url: string;
   status: number;
+  reqBodySize: number;
+  respBodySize: number;
 }> {
   const lines: string[] = [];
   const request = response.request();
@@ -378,7 +413,16 @@ async function buildResponseLog(response: Response): Promise<{
   const e2eLatencyMs = timing.responseEnd >= 0 ? timing.responseEnd : -1;
   lines.push(`${style.bold('E2E latency')}: ${e2eLatencyMs}ms`);
 
-  return { lines, e2eLatencyMs, method, url: urlDisplay, status };
+  const respSizeNum = responseBodyLength === 'unavailable' ? -1 : responseBodyLength;
+  return {
+    lines,
+    e2eLatencyMs,
+    method,
+    url: urlDisplay,
+    status,
+    reqBodySize: requestBodyLength,
+    respBodySize: respSizeNum,
+  };
 }
 
 // --- Main ---
@@ -459,7 +503,8 @@ async function findFirstPageWithTitle(contexts: BrowserContext[]): Promise<Page 
         const e2eLatencyMs = timing.responseEnd >= 0 ? timing.responseEnd : -1;
         if (e2eLatencyMs < 0 || e2eLatencyMs < minMs) return;
       }
-      const { lines, e2eLatencyMs, method, url: urlDisplay, status } = await buildResponseLog(response);
+      const { lines, e2eLatencyMs, method, url: urlDisplay, status, reqBodySize, respBodySize } =
+        await buildResponseLog(response);
       if (!logServer) {
         console.log(lines.join('\n'));
       }
@@ -471,6 +516,8 @@ async function findFirstPageWithTitle(contexts: BrowserContext[]): Promise<Page 
           ms: e2eLatencyMs,
           ts: Date.now(),
           lines,
+          reqBodySize,
+          respBodySize,
         });
       }
     });

@@ -8,10 +8,26 @@ export type LogEntry = {
   ms: number;
   ts: number;
   lines: string[];
+  reqBodySize?: number; // request body bytes, 0 if none; -1 not used for req
+  respBodySize?: number; // response body bytes, -1 if unavailable
 };
 
 function formatTs(ms: number): string {
   return new Date(ms).toTimeString().slice(0, 12);
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return kb % 1 === 0 ? `${kb}KB` : `${kb.toFixed(1)}KB`;
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return mb % 1 === 0 ? `${mb}MB` : `${mb.toFixed(1)}MB`;
+  }
+  const gb = bytes / (1024 * 1024 * 1024);
+  return gb % 1 === 0 ? `${gb}GB` : `${gb.toFixed(1)}GB`;
 }
 
 function fuzzyMatch(text: string, query: string): boolean {
@@ -45,6 +61,10 @@ export default function App() {
   );
   const [latencyMin, setLatencyMin] = useState<string>('');
   const [latencyMax, setLatencyMax] = useState<string>('');
+  const [reqSizeMin, setReqSizeMin] = useState<string>('');
+  const [reqSizeMax, setReqSizeMax] = useState<string>('');
+  const [respSizeMin, setRespSizeMin] = useState<string>('');
+  const [respSizeMax, setRespSizeMax] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortOption>('timeDesc');
 
   useEffect(() => {
@@ -81,10 +101,19 @@ export default function App() {
   const filteredAndSorted = useMemo(() => {
     const minMs = latencyMin === '' ? -Infinity : Number(latencyMin);
     const maxMs = latencyMax === '' ? Infinity : Number(latencyMax);
+    const minReq = reqSizeMin === '' ? -Infinity : Number(reqSizeMin);
+    const maxReq = reqSizeMax === '' ? Infinity : Number(reqSizeMax);
+    const minResp = respSizeMin === '' ? -Infinity : Number(respSizeMin);
+    const maxResp = respSizeMax === '' ? Infinity : Number(respSizeMax);
     const filtered = entries.filter((e) => {
       if (!fuzzyMatch(e.url, filterUrl)) return false;
       if (!selectedBuckets.has(getStatusBucket(e.status))) return false;
       if (e.ms < minMs || e.ms > maxMs) return false;
+      const req = e.reqBodySize ?? 0;
+      if (req < minReq || req > maxReq) return false;
+      const resp = e.respBodySize ?? -1;
+      if (resp >= 0 && (resp < minResp || resp > maxResp)) return false;
+      if (resp < 0 && (minResp > -Infinity || maxResp < Infinity)) return false; // exclude unavailable when range set
       return true;
     });
     const sorted = [...filtered].sort((a, b) => {
@@ -95,7 +124,7 @@ export default function App() {
       return 0;
     });
     return sorted;
-  }, [entries, filterUrl, selectedBuckets, latencyMin, latencyMax, sortBy]);
+  }, [entries, filterUrl, selectedBuckets, latencyMin, latencyMax, reqSizeMin, reqSizeMax, respSizeMin, respSizeMax, sortBy]);
 
   return (
     <>
@@ -155,6 +184,42 @@ export default function App() {
           />
         </label>
         <label>
+          Request size (B){' '}
+          <input
+            type="number"
+            min={0}
+            value={reqSizeMin}
+            onChange={(e) => setReqSizeMin(e.target.value)}
+            placeholder="min"
+          />{' '}
+          –{' '}
+          <input
+            type="number"
+            min={0}
+            value={reqSizeMax}
+            onChange={(e) => setReqSizeMax(e.target.value)}
+            placeholder="max"
+          />
+        </label>
+        <label>
+          Response size (B){' '}
+          <input
+            type="number"
+            min={0}
+            value={respSizeMin}
+            onChange={(e) => setRespSizeMin(e.target.value)}
+            placeholder="min"
+          />{' '}
+          –{' '}
+          <input
+            type="number"
+            min={0}
+            value={respSizeMax}
+            onChange={(e) => setRespSizeMax(e.target.value)}
+            placeholder="max"
+          />
+        </label>
+        <label>
           Sort{' '}
           <select
             value={sortBy}
@@ -196,6 +261,16 @@ function LogEntryRow({
         </span>
         → <span className="status">{entry.status}</span>{' '}
         <span className="ms">({entry.ms} ms)</span>
+        {(entry.reqBodySize ?? 0) > 0 && (
+          <span className="body-size" title={`Request body: ${entry.reqBodySize} bytes`}>
+            ↑{formatBytes(entry.reqBodySize!)}
+          </span>
+        )}
+        {(entry.respBodySize ?? -1) >= 0 && (
+          <span className="body-size" title={`Response body: ${entry.respBodySize} bytes`}>
+            ↓{formatBytes(entry.respBodySize!)}
+          </span>
+        )}
       </div>
       <div className="detail">
         <pre>{entry.lines.join('\n')}</pre>
